@@ -80,3 +80,20 @@ step.setFieldValidator(
   'Passwords must match.',
 );
 ```
+
+## Branching and summaries
+
+Register a next-step function, use `data-next`, or rely on page order. The
+precedence is: `onNextStep`, then `data-next`, then the next section.
+
+```ts
+wizard.onNextStep('Account Type', (step) =>
+  step.valuesStore.get().accountType === 'business'
+    ? 'Business Details'
+    : 'Personal Information',
+);
+```
+
+The indicator follows the projected path and updates when answers change. A
+`data-summary` step lists visited values, and the completed `valuesStore` is
+also displayed on that step after Submit.

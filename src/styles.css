@@ -15,4 +15,9 @@ main { max-width: 760px; margin: 3rem auto; padding: 1rem; }
 .wizard-controls { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
 .wizard-controls button { border: 0; border-radius: 6px; background: #2563eb; color: white; padding: .65rem 1rem; font: inherit; }
 .wizard-controls button:disabled, .wizard-indicator button:disabled { opacity: .5; cursor: not-allowed; }
-@media (max-width: 520px) { #wizard { padding: 1rem; } .wizard-indicator { display: grid; } }
+.wizard-summary { display: grid; gap: 1rem; }
+.wizard-summary section { border-top: 1px solid #cbd5e1; padding-top: .75rem; }
+.wizard-summary dl { display: grid; grid-template-columns: minmax(8rem, 1fr) 2fr; margin: 0; }
+.wizard-summary dt, .wizard-summary dd { margin: 0; padding: .25rem; }
+.wizard-results { overflow: auto; background: #f1f5f9; padding: 1rem; }
+@media (max-width: 520px) { #wizard { padding: 1rem; } .wizard-indicator { display: grid; } .wizard-summary dl { grid-template-columns: 1fr; } }

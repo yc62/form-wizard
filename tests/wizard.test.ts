@@ -40,6 +40,68 @@ describe('Part 1 core wizard', () => {
       expect(document.querySelector('.wizard-error')).toBeNull();
     });
 
+    describe('Part 3 branching and summaries', () => {
+      it('uses resolver, data-next, then page order precedence', () => {
+        const wizard = makeWizard(`
+          <section data-name="Choice"></section>
+          <section data-name="Resolver"></section>
+          <section data-name="Attribute" data-next="End"></section>
+          <section data-name="End"></section>`);
+        wizard.onNextStep('Choice', () => wizard.steps[1]);
+        expect(wizard.pathStore.get().map((step) => step.name)).toEqual(['Choice', 'Resolver', 'Attribute', 'End']);
+
+        const attributeWizard = makeWizard(`
+          <section data-name="Choice" data-next="Target"></section>
+          <section data-name="Page Order"></section>
+          <section data-name="Target"></section>`);
+        expect(attributeWizard.pathStore.get().map((step) => step.name)).toEqual(['Choice', 'Target']);
+      });
+
+      it('updates the live indicator when a branch choice changes', () => {
+        const wizard = makeWizard(`
+          <section data-name="Choice">
+            <input name="accountType" type="radio" value="individual" checked>
+            <input name="accountType" type="radio" value="business">
+          </section>
+          <section data-name="Personal" data-next="Account"></section>
+          <section data-name="Business" data-next="Account"></section>
+          <section data-name="Account"></section>`);
+        wizard.onNextStep('Choice', (step) =>
+          step.valuesStore.get().accountType === 'business' ? wizard.steps[2] : wizard.steps[1],
+        );
+        const indicator = (): string[] =>
+          Array.from(document.querySelectorAll<HTMLButtonElement>('.wizard-indicator button'))
+            .map((button) => button.textContent || '');
+
+        expect(indicator()).toEqual(['Choice', 'Personal', 'Account']);
+        const business = wizard.steps[0].fields[1] as HTMLInputElement;
+        business.checked = true;
+        fireEvent.change(business);
+        expect(indicator()).toEqual(['Choice', 'Business', 'Account']);
+      });
+
+      it('summarizes only the visited branch and displays completed results', () => {
+        const wizard = makeWizard(`
+          <section data-name="Choice">
+            <input name="accountType" type="radio" value="individual" checked>
+            <input name="accountType" type="radio" value="business">
+          </section>
+          <section data-name="Personal" data-next="Confirmation"><input name="firstName" value="Ada"></section>
+          <section data-name="Business" data-next="Confirmation"><input name="companyName" value="Acme"></section>
+          <section data-name="Confirmation" data-summary></section>`);
+        wizard.onNextStep('Choice', (step) =>
+          step.valuesStore.get().accountType === 'business' ? wizard.steps[2] : wizard.steps[1],
+        );
+        fireEvent.click(controls()[1]);
+        fireEvent.click(controls()[1]);
+
+        expect(document.querySelector('.wizard-summary')?.textContent).toContain('Personal');
+        expect(document.querySelector('.wizard-summary')?.textContent).not.toContain('Business');
+        fireEvent.click(controls()[1]);
+        expect(document.querySelector('.wizard-results')?.textContent).toContain('"Personal"');
+      });
+    });
+
     it('supports a custom validator with a custom message', () => {
       const wizard = makeWizard(`
         <section data-name="Password">

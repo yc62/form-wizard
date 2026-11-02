@@ -8,39 +8,29 @@
   <body>
     <main>
       <div id="wizard" data-title="User Registration">
-        <section class="wizard-step" data-name="Personal Info">
-          <h2>Personal Info</h2>
+        <section class="wizard-step" data-name="Account Type">
+          <h2>Account Type</h2>
+          <label><input name="accountType" type="radio" value="individual" required /> Individual</label>
+          <label><input name="accountType" type="radio" value="business" /> Business</label>
+        </section>
+        <section class="wizard-step" data-name="Personal Information">
+          <h2>Personal Information</h2>
           <label>First name <input name="firstName" required minlength="2" /></label>
         </section>
-        <section class="wizard-step" data-name="Contact">
-          <h2>Contact</h2>
+        <section class="wizard-step" data-name="Business Details">
+          <h2>Business Details</h2>
+          <label>Company name <input name="companyName" required minlength="2" /></label>
+        </section>
+        <section class="wizard-step" data-name="Account Setup">
+          <h2>Account Setup</h2>
           <label>Email <input name="email" type="email" required /></label>
-          <label>Phone <input name="phone" /></label>
         </section>
         <section class="wizard-step" data-name="Preferences">
           <h2>Preferences</h2>
           <label><input name="newsletter" type="checkbox" /> Send me occasional updates</label>
-          <label>Age <input name="age" type="number" min="1" /></label>
         </section>
-        <section class="wizard-step" data-name="Password">
-          <h2>Password</h2>
-          <p class="password-hint">
-            Use at least 8 characters with an uppercase letter, lowercase letter, and number.
-          </p>
-          <label>
-            Password
-            <input
-              name="password"
-              type="password"
-              required
-              pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]).{8,}"
-              data-error-message="Password needs 8 characters, an uppercase letter, a lowercase letter, and a number."
-            />
-          </label>
-          <label>
-            Confirm password
-            <input name="confirmPassword" type="password" required />
-          </label>
+        <section class="wizard-step" data-name="Confirmation" data-summary>
+          <h2>Confirmation</h2>
         </section>
       </div>
     </main>

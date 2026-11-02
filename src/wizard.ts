@@ -5,6 +5,7 @@ export type StepValues = Record<string, FieldValue>;
 export type WizardValues = Record<string, StepValues>;
 export type NavigationDirection = 'forward' | 'backward';
 export type FieldValidator = (value: FieldValue | undefined, values: StepValues) => boolean;
+export type NextStepResolver = (step: WizardStep) => WizardStep | string | null;
 
 export interface WizardCompleteDetail {
   values: WizardValues;
@@ -140,8 +141,11 @@ export class Wizard {
   readonly pathStore: Store<WizardStep[]>;
   readonly valuesStore: Store<WizardValues>;
   readonly steps: WizardStep[];
+  private readonly resolvers = new Map<string, NextStepResolver>();
+  private readonly visited = new Set<string>();
   private controls!: HTMLElement;
   private indicator!: HTMLElement;
+  private completed = false;
 
   constructor(element: HTMLElement) {
     this.element = element;
@@ -152,18 +156,28 @@ export class Wizard {
 
     this.currentStepStore = atom(this.steps[0]);
     this.completedStepsStore = atom(new Set<string>());
-    this.pathStore = computed([this.currentStepStore], () => this.steps);
+    this.pathStore = computed(
+      [this.currentStepStore, ...this.steps.map((step) => step.valuesStore)],
+      () => this.projectedPath(),
+    );
     this.valuesStore = computed(this.steps.map((step) => step.valuesStore), (...values) =>
       Object.fromEntries(this.steps.map((step, index) => [step.name, values[index]])),
     );
 
     this.buildChrome();
     this.bindFields();
+    this.visited.add(this.steps[0].name);
     this.render();
   }
 
   get currentStep(): WizardStep {
     return this.currentStepStore.get();
+  }
+
+  onNextStep(fromStep: WizardStep | string, fn: NextStepResolver): void {
+    const name = typeof fromStep === 'string' ? fromStep : fromStep.name;
+    this.resolvers.set(name, fn);
+    this.render();
   }
 
   private buildChrome(): void {
@@ -193,19 +207,50 @@ export class Wizard {
     }
   }
 
+  /**
+   * Choose the next step using a registered resolver first, then data-next,
+   * and finally the next section in page order.
+   */
+  private nextStep(step: WizardStep): WizardStep | null {
+    const resolver = this.resolvers.get(step.name);
+    const candidate = resolver ? resolver(step) : step.element.dataset.next ?? null;
+    if (candidate instanceof WizardStep) return candidate;
+    if (typeof candidate === 'string') {
+      return this.steps.find((item) => item.name === candidate || item.element.id === candidate) || null;
+    }
+    return this.steps[this.steps.indexOf(step) + 1] || null;
+  }
+
+  private projectedPath(): WizardStep[] {
+    const path: WizardStep[] = [];
+    const seen = new Set<WizardStep>();
+    let step: WizardStep | null = this.steps[0];
+    while (step && !seen.has(step)) {
+      path.push(step);
+      seen.add(step);
+      if (step.element.hasAttribute('data-summary')) break;
+      step = this.nextStep(step);
+    }
+    return path;
+  }
+
   private render(): void {
+    const path = this.projectedPath();
+    const visibleSteps = new Set([...path, ...this.steps.filter((step) => this.visited.has(step.name))]);
     for (const step of this.steps) {
       step.element.hidden = step !== this.currentStep;
     }
 
     this.indicator.replaceChildren();
     for (const step of this.steps) {
+      if (!visibleSteps.has(step)) continue;
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = step.name;
       button.className = step === this.currentStep ? 'current' : '';
-      button.dataset.completed = String(this.completedStepsStore.get().has(step.name));
-      button.disabled = !this.completedStepsStore.get().has(step.name) || step === this.currentStep;
+      const completed = this.completedStepsStore.get().has(step.name);
+      button.dataset.completed = String(completed);
+      button.disabled = !completed || step === this.currentStep;
       button.addEventListener('click', () => this.goTo(step, 'backward'));
       this.indicator.append(button);
     }
@@ -214,20 +259,54 @@ export class Wizard {
     const previous = document.createElement('button');
     previous.type = 'button';
     previous.textContent = 'Previous';
-    previous.disabled = this.steps.indexOf(this.currentStep) === 0;
-    previous.addEventListener('click', () => this.goTo(this.steps[this.steps.indexOf(this.currentStep) - 1], 'backward'));
+    const currentPathIndex = path.indexOf(this.currentStep);
+    previous.disabled = currentPathIndex <= 0;
+    previous.addEventListener('click', () => this.goTo(path[currentPathIndex - 1], 'backward'));
 
     const next = document.createElement('button');
     next.type = 'button';
-    next.textContent = this.steps.indexOf(this.currentStep) === this.steps.length - 1 ? 'Submit' : 'Next';
+    next.textContent = !this.nextStep(this.currentStep) ? 'Submit' : 'Next';
     next.disabled = !this.currentStep.isValid();
     next.addEventListener('click', () => this.advance());
     this.controls.append(previous, next);
+    if (this.currentStep.element.hasAttribute('data-summary')) this.renderSummary(path);
+  }
+
+  private renderSummary(path: WizardStep[]): void {
+    const summary = this.currentStep.element;
+    summary.querySelector('.wizard-summary')?.remove();
+    summary.querySelector('.wizard-results')?.remove();
+    const list = document.createElement('div');
+    list.className = 'wizard-summary';
+    for (const step of path.filter((item) => this.visited.has(item.name) && item !== this.currentStep)) {
+      const group = document.createElement('section');
+      const heading = document.createElement('h3');
+      heading.textContent = step.name;
+      group.append(heading);
+      const values = document.createElement('dl');
+      for (const [key, value] of Object.entries(step.valuesStore.get())) {
+        const label = document.createElement('dt');
+        label.textContent = key;
+        const detail = document.createElement('dd');
+        detail.textContent = Array.isArray(value) ? value.map((file) => file.name).join(', ') : String(value);
+        values.append(label, detail);
+      }
+      group.append(values);
+      list.append(group);
+    }
+    summary.append(list);
+    if (this.completed) {
+      const results = document.createElement('pre');
+      results.className = 'wizard-results';
+      results.textContent = JSON.stringify(this.valuesStore.get(), null, 2);
+      summary.append(results);
+    }
   }
 
   private goTo(step: WizardStep, direction: NavigationDirection): void {
     const from = this.currentStep;
     this.currentStepStore.set(step);
+    this.visited.add(step.name);
     const completed = new Set(this.completedStepsStore.get());
     completed.add(from.name);
     this.completedStepsStore.set(completed);
@@ -239,12 +318,14 @@ export class Wizard {
   }
 
   private advance(): void {
-    const currentIndex = this.steps.indexOf(this.currentStep);
-    if (currentIndex < this.steps.length - 1) {
-      this.goTo(this.steps[currentIndex + 1], 'forward');
+    const next = this.nextStep(this.currentStep);
+    if (next) {
+      this.goTo(next, 'forward');
       return;
     }
 
+    this.completed = true;
+    this.render();
     this.element.dispatchEvent(new CustomEvent<WizardCompleteDetail>('wizard-complete', {
       bubbles: true,
       detail: { values: this.valuesStore.get() },
