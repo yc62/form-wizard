@@ -1,150 +1,112 @@
-# Vanilla TypeScript Wizard
+# Vanilla TypeScript Wizard — Part 1
 
-This project is a small, framework-free multi-step wizard library. It uses
-TypeScript, Vite, native HTML constraint validation, and
-[nanostores](https://github.com/nanostores/nanostores). There is no React, Vue,
-Lit, or custom-element dependency.
+This project implements Part 1 of the wizard assignment: a small,
+framework-free, linear wizard using vanilla TypeScript, Vite, native HTML
+validation, and nanostores.
 
-## Running the project
+## Run it
 
 ```bash
 npm install
 npm run dev
 ```
 
-Quality commands:
+Validation commands:
 
 ```bash
-npm test             # Vitest tests in jsdom
-npm run typecheck    # strict TypeScript checking
-npm run build        # typecheck and Vite production build
+npm test
+npm run typecheck
+npm run build
 ```
 
-## Using the wizard
+## HTML
 
-Write ordinary HTML. Each direct child section is a step; `data-name` is the
-label used in navigation, events, values, and the summary.
+Each direct child `<section>` of the wizard element is a step:
 
 ```html
-<div id="wizard" data-title="Registration">
-  <section class="wizard-step" data-name="Personal">
-    <label>First name <input name="firstName" required minlength="2"></label>
+<div id="wizard" data-title="User Registration">
+  <section class="wizard-step" data-name="Personal Info">
+    <label>
+      First Name
+      <input name="firstName" required minlength="2">
+    </label>
   </section>
-  <section class="wizard-step" data-name="Confirmation" data-summary></section>
+  <section class="wizard-step" data-name="Confirmation"></section>
 </div>
-<script type="module">
-  import { Wizard } from './src/wizard';
-  const wizard = new Wizard(document.querySelector('#wizard'));
-</script>
 ```
 
-The constructor preserves the original section elements and toggles their
-`hidden` property. Therefore browser form state, including selected files,
-survives navigation. The library adds an indicator, Previous/Next controls,
-validation feedback, and a summary to the wizard element.
-
-### Values and stores
-
-Each `WizardStep` exposes:
-
-* `valuesStore`: a nanostore containing that step's named values.
-* `validityStore`: a nanostore containing the current native/custom validity.
-* `setFieldValidator(name, fn, message)`: an additional rule for a named field.
-
-`Wizard` exposes `currentStepStore`, `completedStepsStore`, `pathStore`, and
-`valuesStore`. Values use these conversions:
-
-* checkbox: `boolean`
-* number input: `number` (or an empty string while empty)
-* radio group: the checked radio's `string`
-* file input: `File[]`
-* all other controls: `string`
-
-Use the stores from a UI integration or subscribe with nanostores' normal
-`subscribe` API. Derived path and complete-values data are computed stores,
-not duplicated mutable state.
-
-### Validation
-
-Use native attributes such as `required`, `pattern`, `min`, `max`, and
-`minlength`. The Next button remains disabled until every control in the
-current step passes `checkValidity()`. A field receives an inline message only
-after it has been blurred. `data-error-message` replaces the browser's
-`validationMessage` for that field.
-
-For rules that HTML cannot express:
+Create the wizard with:
 
 ```ts
-accountStep.setFieldValidator(
-  'confirmPassword',
-  (value, values) => value === values.password,
-  'Passwords must match.',
-);
+import { Wizard } from './src/wizard';
+
+const wizard = new Wizard(document.querySelector<HTMLElement>('#wizard')!);
 ```
 
-### Branching
+The wizard keeps the original sections in the DOM and toggles `hidden`, so
+typed values and selected files survive navigation. It adds a step indicator,
+Previous and Next controls, and a Submit control on the last step. The Next
+button is disabled until every field in the current section passes the native
+Constraint Validation API.
 
-Register a resolver with `wizard.onNextStep(fromStep, fn)`, or put a target
-step name/id in `data-next`. If neither is present, page order is used. The
-resolution order is intentionally:
+## Step values
 
-1. registered `onNextStep` function;
-2. the step's `data-next` attribute;
-3. the next section in page order.
+Each step has a `valuesStore` nanostore. The wizard has a computed
+`valuesStore` keyed by step name. Values are collected as follows:
 
-The path store and visible indicator recalculate when a choice changes, so an
-untaken branch is not presented as part of the current flow. A summary step
-(`data-summary`) includes only visited steps on that projected path.
+* checkboxes become `boolean`;
+* number inputs become `number`;
+* radio groups become the checked value;
+* file inputs become `File[]`;
+* all other named controls become `string`.
 
-### Events
+The `currentStepStore`, `completedStepsStore`, and value stores are atoms or
+computed stores. No second copy of the input DOM is created.
 
-Events bubble from the wizard element:
+## Events
+
+Both events bubble from the wizard element:
 
 ```ts
-wizard.addEventListener('wizard-step-navigate', (event) => {
+wizard.element.addEventListener('wizard-step-navigate', (event) => {
   const { from, to, direction } = (event as CustomEvent).detail;
 });
 
-wizard.addEventListener('wizard-complete', (event) => {
-  const values = (event as CustomEvent).detail.values;
+wizard.element.addEventListener('wizard-complete', (event) => {
+  const { values } = (event as CustomEvent).detail;
 });
 ```
 
-`wizard-step-navigate` has `{ from, to, direction }`, where direction is
-`"forward"` or `"backward"`. `wizard-complete` has
-`{ values: Record<string, Record<string, FieldValue>> }`.
+`wizard-step-navigate` contains `{ from, to, direction }`, where direction is
+`"forward"` or `"backward"`. `wizard-complete` contains
+`{ values }`, with values keyed by step name.
 
 ## What I learned by studying the code
 
-The most important design decision is to keep the DOM that the page author
-provided. Rebuilding each step would make a simple wizard look easy, but it
-would lose native control state and make file inputs especially troublesome.
-Toggling `hidden` lets the browser remain the source of truth for input values.
-It also means that the framework can be a small enhancement layer rather than
-a second form implementation.
+The wizard does not rebuild sections while navigating. It keeps the
+page-author's elements and only changes their `hidden` property. This is
+important because the browser owns the live state of form controls, including
+the selected file list. Rebuilding a section would replace that state.
 
-Native constraint validation is more capable than a hand-written validation
-system. `checkValidity()` automatically understands required controls, browser
-input types, patterns, ranges, and length constraints. The library only adds
-the missing pieces: touched-state presentation, a clearer message override,
-and custom validators for relationships between fields. Keeping those roles
-separate avoids disagreeing with browser behavior.
+Native HTML validation is the right tool for Part 1. The library calls
+`checkValidity()` instead of duplicating rules for `required`, `minlength`,
+`type="email"`, and other HTML constraints. The result directly controls the
+Next button, so the browser's validation behavior remains the source of truth.
 
-The nanostores design also clarified the difference between state and a
-projection. A step's values, validity, current step, and visited steps are
-state. The projected path and complete values object are derived information,
-so computed stores should calculate them rather than storing another copy that
-can become stale. The path depends on both navigation and answers, which is why
-answer stores are dependencies of the computed path.
+The value collector has to inspect input types rather than treating every
+control as a string. Checkboxes represent a boolean, number inputs expose a
+numeric value, radio buttons represent one selected value, and file inputs
+contain a list of `File` objects. These conversions make the completion
+payload useful to application code.
 
-Branching is easier to reason about when it has one resolver with explicit
-precedence. The resolver is used for the live indicator as well as actual
-navigation, so the preview cannot silently disagree with the Next button.
-Walking the path with a `Set` also prevents an accidental author-defined cycle
-from causing an infinite loop.
+The step indicator has two separate concepts: the current step and completed
+steps. The current step is highlighted, while a step is marked complete only
+after navigation leaves it. That makes completed indicator buttons safe jump
+targets without incorrectly marking a step complete merely because it was
+shown.
 
-Finally, the tests demonstrate that UI behavior is ordinary DOM behavior:
-events can be dispatched in jsdom, the native validity API can gate a button,
-and custom events can be inspected at their boundary. Testing values,
-navigation, all three branch choices, projected indicators, summaries, and
-inline feedback gives more confidence than testing only a final screen.
+The stores keep navigation and values observable without introducing a UI
+framework. Each step owns its current values and validity, while the wizard's
+complete values object is computed from those step stores. This keeps the
+state modular and ensures the completion event can provide all collected data
+in one predictable shape.

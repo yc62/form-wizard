@@ -6,10 +6,35 @@ const makeWizard = (body: string): Wizard => {
   return new Wizard(document.querySelector<HTMLElement>('#wizard')!);
 };
 
-const nextButton = (): HTMLButtonElement => Array.from(document.querySelectorAll<HTMLButtonElement>('.wizard-controls button'))[1];
+const controls = (): NodeListOf<HTMLButtonElement> =>
+  document.querySelectorAll<HTMLButtonElement>('.wizard-controls button');
 
-describe('Wizard', () => {
-  it('collects strings, numbers, booleans, radios, and files', () => {
+describe('Part 1 core wizard', () => {
+  it('shows one section and creates linear navigation controls', () => {
+    const wizard = makeWizard(`
+      <section data-name="First"></section>
+      <section data-name="Second"></section>`);
+
+    expect(wizard.steps[0].element.hidden).toBe(false);
+    expect(wizard.steps[1].element.hidden).toBe(true);
+    expect(controls()[0].textContent).toBe('Previous');
+    expect(controls()[1].textContent).toBe('Next');
+    expect(controls()[0].disabled).toBe(true);
+  });
+
+  it('gates Next with native constraint validation', () => {
+    const wizard = makeWizard(`
+      <section data-name="First"><input name="name" required minlength="2"></section>
+      <section data-name="Second"></section>`);
+    const input = wizard.steps[0].fields[0];
+
+    expect(controls()[1].disabled).toBe(true);
+    input.value = 'Al';
+    fireEvent.input(input);
+    expect(controls()[1].disabled).toBe(false);
+  });
+
+  it('collects every required field type', () => {
     const wizard = makeWizard(`
       <section data-name="Fields">
         <input name="text" value="hello">
@@ -20,86 +45,72 @@ describe('Wizard', () => {
         <input name="upload" type="file">
       </section>`);
     const file = new File(['data'], 'resume.txt');
-    const input = document.querySelector<HTMLInputElement>('input[name="upload"]')!;
-    Object.defineProperty(input, 'files', { value: [file] });
+    const upload = wizard.steps[0].fields.find((field) => field.name === 'upload') as HTMLInputElement;
+    Object.defineProperty(upload, 'files', { value: [file] });
     wizard.steps[0].refresh();
+
     expect(wizard.steps[0].valuesStore.get()).toEqual({
-      text: 'hello', amount: 12, enabled: true, choice: 'b', upload: [file],
+      text: 'hello',
+      amount: 12,
+      enabled: true,
+      choice: 'b',
+      upload: [file],
     });
   });
 
-  it('gates navigation and shows inline validation after blur', () => {
+  it('preserves values and files while navigating', () => {
     const wizard = makeWizard(`
-      <section data-name="First"><input name="name" required minlength="2" data-error-message="Enter two letters."></section>
-      <section data-name="Second"><input name="done"></section>`);
-    expect(nextButton().disabled).toBe(true);
-    const input = document.querySelector<HTMLInputElement>('input[name="name"]')!;
-    fireEvent.blur(input);
-    expect(document.querySelector('.wizard-error')?.textContent).toBe('Enter two letters.');
-    fireEvent.input(input, { target: { value: 'Al' } });
-    expect(nextButton().disabled).toBe(false);
-    expect(document.querySelector('.wizard-error')).toBeNull();
+      <section data-name="First"><input name="name"></section>
+      <section data-name="Second"><input name="upload" type="file"></section>`);
+    const name = wizard.steps[0].fields[0];
+    const upload = wizard.steps[1].fields[0] as HTMLInputElement;
+    const file = new File(['data'], 'resume.txt');
+
+    name.value = 'Ada';
+    fireEvent.input(name);
+    fireEvent.click(controls()[1]);
+    Object.defineProperty(upload, 'files', { value: [file] });
+    fireEvent.change(upload);
+    fireEvent.click(controls()[0]);
+
+    expect(name.value).toBe('Ada');
+    fireEvent.click(controls()[1]);
+    expect((wizard.steps[1].valuesStore.get().upload as File[])[0]).toBe(file);
   });
 
-  it('navigates, preserves values, and emits completion values', () => {
+  it('lists all steps, marks completed steps, and allows completed-step jumps', () => {
+    const wizard = makeWizard(`
+      <section data-name="First"></section>
+      <section data-name="Second"></section>
+      <section data-name="Third"></section>`);
+    const indicator = (): HTMLButtonElement[] =>
+      Array.from(document.querySelectorAll<HTMLButtonElement>('.wizard-indicator button'));
+
+    expect(indicator().map((button) => button.textContent)).toEqual(['First', 'Second', 'Third']);
+    fireEvent.click(controls()[1]);
+    expect(indicator()[0].dataset.completed).toBe('true');
+    expect(indicator()[0].disabled).toBe(false);
+    fireEvent.click(indicator()[0]);
+    expect(wizard.currentStep.name).toBe('First');
+  });
+
+  it('dispatches navigation and completion events with all values', () => {
     const wizard = makeWizard(`
       <section data-name="First"><input name="name" value="Ada"></section>
       <section data-name="Last"><input name="age" type="number" value="36"></section>`);
-    let detail: WizardValues | undefined;
-    wizard.element.addEventListener('wizard-complete', (event) => {
-      detail = (event as CustomEvent<{ values: WizardValues }>).detail.values;
+    const navigation: Array<Record<string, string>> = [];
+    let completed: WizardValues | undefined;
+    wizard.element.addEventListener('wizard-step-navigate', (event) => {
+      navigation.push((event as CustomEvent<Record<string, string>>).detail);
     });
-    fireEvent.click(nextButton());
-    expect(wizard.currentStep.name).toBe('Last');
-    fireEvent.click(Array.from(document.querySelectorAll<HTMLButtonElement>('.wizard-controls button'))[0]);
-    expect(document.querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe('Ada');
-    fireEvent.click(nextButton());
-    fireEvent.click(nextButton());
-    expect(detail).toEqual({ First: { name: 'Ada' }, Last: { age: 36 } });
-  });
+    wizard.element.addEventListener('wizard-complete', (event) => {
+      completed = (event as CustomEvent<{ values: WizardValues }>).detail.values;
+    });
 
-  it('supports resolver, data-next, and page-order branching', () => {
-    const wizard = makeWizard(`
-      <section data-name="Choice"><input name="route" value="resolver"></section>
-      <section data-name="Resolver"></section>
-      <section data-name="Data" data-next="End"></section>
-      <section data-name="End"></section>`);
-    wizard.onNextStep('Choice', () => wizard.steps[1]);
-    expect(wizard.pathStore.get().map((step) => step.name)).toEqual(['Choice', 'Resolver', 'Data', 'End']);
-    const data = wizard.steps[2];
-    expect(data.element.dataset.next).toBe('End');
-    const pageOrder = makeWizard('<section data-name="One"></section><section data-name="Two"></section>');
-    expect(pageOrder.pathStore.get().map((step) => step.name)).toEqual(['One', 'Two']);
-  });
+    fireEvent.click(controls()[1]);
+    fireEvent.click(controls()[1]);
 
-  it('updates projected indicator and summary for the chosen branch', () => {
-    const wizard = makeWizard(`
-      <section data-name="Choice">
-        <input name="route" type="radio" value="personal" checked>
-        <input name="route" type="radio" value="business">
-      </section>
-      <section data-name="Personal" data-next="End"></section>
-      <section data-name="Business" data-next="End"></section>
-      <section data-name="End" data-summary></section>`);
-    wizard.onNextStep('Choice', (step) => step.valuesStore.get().route === 'business' ? wizard.steps[2] : wizard.steps[1]);
-    expect(Array.from(document.querySelectorAll('.wizard-indicator button')).map((button) => button.textContent))
-      .toEqual(['Choice', 'Personal', 'End']);
-    const business = document.querySelector<HTMLInputElement>('input[value="business"]')!;
-    fireEvent.change(business, { target: { checked: true } });
-    expect(Array.from(document.querySelectorAll('.wizard-indicator button')).map((button) => button.textContent))
-      .toEqual(['Choice', 'Business', 'End']);
-    fireEvent.click(nextButton());
-    fireEvent.click(nextButton());
-    expect(document.querySelector('.wizard-summary')?.textContent).not.toContain('Personal');
-    expect(document.querySelector('.wizard-summary')?.textContent).toContain('Business');
-  });
-
-  it('supports custom field validators', () => {
-    const wizard = makeWizard('<section data-name="Password"><input name="password" value="a"><input name="confirm" value="b"></section>');
-    wizard.steps[0].setFieldValidator('confirm', (value, values) => value === values.password, 'Passwords must match.');
-    expect(wizard.steps[0].isValid()).toBe(false);
-    wizard.steps[0].element.querySelector<HTMLInputElement>('input[name="confirm"]')!.value = 'a';
-    wizard.steps[0].refresh();
-    expect(wizard.steps[0].isValid()).toBe(true);
+    expect(navigation).toEqual([{ from: 'First', to: 'Last', direction: 'forward' }]);
+    expect(completed).toEqual({ First: { name: 'Ada' }, Last: { age: 36 } });
   });
 });
