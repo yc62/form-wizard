@@ -100,23 +100,26 @@ also displayed on that step after Submit.
 
 ## What I learned by studying the code
 
-The wizard keeps the original section elements and toggles `hidden` instead of
-rebuilding them. That preserves browser-owned form state, including selected
-files, while navigation changes only which step is visible.
+The first thing I learned was not to rebuild the steps. I only hide and show
+the original sections. That leaves the browser in charge of the form controls,
+so text stays in place and selected files do not disappear when you move
+backward.
 
-Native constraint validation is used for required fields, patterns, lengths,
-types, and ranges. The library adds only the feedback layer and custom
-cross-field validators, so it does not duplicate browser validation rules.
+I also decided not to write a second validation system. The browser already
+knows how to handle `required`, patterns, lengths, input types, and ranges. My
+code checks that result and adds the messages the user sees. Custom validators
+fill the gaps for rules such as matching two passwords.
 
-Nanostores separate state from derived data. Each step owns its values and
-validity, while the wizard computes its complete values object and projected
-branch path from those stores. This keeps changes observable without adding a
-UI framework.
+Nanostores make the state easier to follow. A step owns its values and
+validity. The wizard derives the complete values object and the projected path
+from those stores instead of keeping extra copies that could get out of sync.
 
-Branching has one documented precedence order, and the same resolver drives
-both the Next button and the live indicator. That prevents the progress bar
-from displaying a path that differs from the path navigation will take.
+Branching has one clear order: a registered function wins, then `data-next`,
+then page order. I use that same decision when drawing the indicator and when
+handling Next. If those two parts used different rules, the progress bar could
+promise a path the wizard would not actually take.
 
-The tests use jsdom to exercise real DOM events, native validity, custom
-events, file values, branching, and summary rendering. Testing these
-boundaries makes the framework behavior easier to explain and maintain.
+The jsdom tests were useful because they exercise the same DOM events the
+browser uses. They cover native validity, custom events, file values, branch
+changes, summaries, and navigation. That makes it much easier to see whether
+the framework works as intended instead of trusting a screenshot.
