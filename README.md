@@ -1,4 +1,4 @@
-# Vanilla TypeScript Wizard — Parts 1–2
+# Vanilla TypeScript Wizard — Parts 1–3
 
 ## Run
 
