@@ -22,6 +22,64 @@ describe('Part 1 core wizard', () => {
     expect(controls()[0].disabled).toBe(true);
   });
 
+  describe('Part 2 validation feedback', () => {
+    it('shows no error before blur, then shows and clears an inline custom message', () => {
+      const wizard = makeWizard(`
+        <section data-name="Password">
+          <label>Password <input name="password" required minlength="8" data-error-message="Use 8 characters."></label>
+        </section>`);
+      const input = wizard.steps[0].fields[0];
+
+      expect(document.querySelector('.wizard-error')).toBeNull();
+      fireEvent.blur(input);
+      expect(input.classList.contains('wizard-invalid')).toBe(true);
+      expect(document.querySelector('.wizard-error')?.textContent).toBe('Use 8 characters.');
+      input.value = 'long enough';
+      fireEvent.input(input);
+      expect(input.classList.contains('wizard-invalid')).toBe(false);
+      expect(document.querySelector('.wizard-error')).toBeNull();
+    });
+
+    it('supports a custom validator with a custom message', () => {
+      const wizard = makeWizard(`
+        <section data-name="Password">
+          <input name="password" value="secret">
+          <input name="confirmPassword" value="different">
+        </section>`);
+      const step = wizard.steps[0];
+      step.setFieldValidator(
+        'confirmPassword',
+        (value, values) => value === values.password,
+        'Passwords must match.',
+      );
+
+      expect(step.isValid()).toBe(false);
+      const confirm = step.fields[1];
+      fireEvent.blur(confirm);
+      expect(document.querySelector('.wizard-error')?.textContent).toBe('Passwords must match.');
+      confirm.value = 'secret';
+      fireEvent.input(confirm);
+      expect(step.isValid()).toBe(true);
+      expect(document.querySelector('.wizard-error')).toBeNull();
+    });
+
+    it('uses the password rule in the demo markup', () => {
+      document.body.innerHTML = `
+        <div id="wizard">
+          <section data-name="Password">
+            <p class="password-hint">Use at least 8 characters with an uppercase letter, lowercase letter, and number.</p>
+            <input name="password" required pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]).{8,}"
+              data-error-message="Password needs 8 characters, an uppercase letter, a lowercase letter, and a number.">
+          </section>
+        </div>`;
+      const wizard = new Wizard(document.querySelector<HTMLElement>('#wizard')!);
+      const input = wizard.steps[0].fields[0];
+      fireEvent.blur(input);
+      expect(document.querySelector('.password-hint')).not.toBeNull();
+      expect(document.querySelector('.wizard-error')?.textContent).toContain('8 characters');
+    });
+  });
+
   it('gates Next with native constraint validation', () => {
     const wizard = makeWizard(`
       <section data-name="First"><input name="name" required minlength="2"></section>

@@ -22,6 +22,26 @@
           <label><input name="newsletter" type="checkbox" /> Send me occasional updates</label>
           <label>Age <input name="age" type="number" min="1" /></label>
         </section>
+        <section class="wizard-step" data-name="Password">
+          <h2>Password</h2>
+          <p class="password-hint">
+            Use at least 8 characters with an uppercase letter, lowercase letter, and number.
+          </p>
+          <label>
+            Password
+            <input
+              name="password"
+              type="password"
+              required
+              pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]).{8,}"
+              data-error-message="Password needs 8 characters, an uppercase letter, a lowercase letter, and a number."
+            />
+          </label>
+          <label>
+            Confirm password
+            <input name="confirmPassword" type="password" required />
+          </label>
+        </section>
       </div>
     </main>
     <script type="module" src="/src/main.ts"></script>

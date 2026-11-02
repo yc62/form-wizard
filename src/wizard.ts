@@ -4,6 +4,7 @@ export type FieldValue = string | number | boolean | File[];
 export type StepValues = Record<string, FieldValue>;
 export type WizardValues = Record<string, StepValues>;
 export type NavigationDirection = 'forward' | 'backward';
+export type FieldValidator = (value: FieldValue | undefined, values: StepValues) => boolean;
 
 export interface WizardCompleteDetail {
   values: WizardValues;
@@ -16,6 +17,7 @@ export interface WizardNavigateDetail {
 }
 
 type FormField = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+type Validator = { validate: FieldValidator; message: string };
 
 const isFormField = (element: Element): element is FormField =>
   element instanceof HTMLInputElement ||
@@ -27,6 +29,8 @@ export class WizardStep {
   readonly name: string;
   readonly valuesStore: ReturnType<typeof atom<StepValues>>;
   readonly validityStore: ReturnType<typeof atom<boolean>>;
+  private readonly validators = new Map<string, Validator>();
+  private readonly touched = new Set<string>();
 
   constructor(element: HTMLElement) {
     this.element = element;
@@ -40,9 +44,20 @@ export class WizardStep {
     return Array.from(this.element.querySelectorAll('input, select, textarea')).filter(isFormField);
   }
 
+  setFieldValidator(name: string, fn: FieldValidator, message: string): void {
+    this.validators.set(name, { validate: fn, message });
+    this.refresh();
+  }
+
+  markTouched(name: string): void {
+    this.touched.add(name);
+    this.renderErrors();
+  }
+
   refresh(): void {
     this.valuesStore.set(this.collectValues());
     this.validityStore.set(this.isValid());
+    this.renderErrors();
   }
 
   collectValues(): StepValues {
@@ -65,7 +80,56 @@ export class WizardStep {
   }
 
   isValid(): boolean {
-    return this.fields.every((field) => field.checkValidity());
+    const values = this.collectValues();
+    const radioNames = new Set(
+      this.fields
+        .filter((field): field is HTMLInputElement => field instanceof HTMLInputElement && field.type === 'radio')
+        .map((field) => field.name),
+    );
+    const nativeValid = this.fields.every((field) => {
+      if (field instanceof HTMLInputElement && field.type === 'radio') {
+        if (!field.name || !radioNames.has(field.name)) return field.checkValidity();
+        return this.fields
+          .filter((candidate): candidate is HTMLInputElement =>
+            candidate instanceof HTMLInputElement && candidate.type === 'radio' && candidate.name === field.name,
+          )
+          .some((radio) => radio.checkValidity());
+      }
+      return field.checkValidity();
+    });
+    const customValid = Array.from(this.validators.entries()).every(([name, validator]) =>
+      validator.validate(values[name], values),
+    );
+    return nativeValid && customValid;
+  }
+
+  private errorFor(field: FormField): string {
+    if (!field.checkValidity()) return field.dataset.errorMessage || field.validationMessage;
+    const validator = this.validators.get(field.name);
+    if (validator && !validator.validate(this.collectValues()[field.name], this.collectValues())) {
+      return validator.message;
+    }
+    return '';
+  }
+
+  private renderErrors(): void {
+    for (const field of this.fields) {
+      const container = field.parentElement;
+      if (!container) continue;
+      let error = container.querySelector<HTMLElement>('.wizard-error');
+      const message = this.touched.has(field.name) ? this.errorFor(field) : '';
+      field.classList.toggle('wizard-invalid', Boolean(message));
+      if (message) {
+        if (!error) {
+          error = document.createElement('small');
+          error.className = 'wizard-error';
+          container.append(error);
+        }
+        error.textContent = message;
+      } else {
+        error?.remove();
+      }
+    }
   }
 }
 
@@ -116,6 +180,7 @@ export class Wizard {
   private bindFields(): void {
     for (const step of this.steps) {
       for (const field of step.fields) {
+        field.addEventListener('blur', () => step.markTouched(field.name));
         field.addEventListener('input', () => {
           step.refresh();
           this.render();

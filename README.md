@@ -1,6 +1,4 @@
-# Vanilla TypeScript Wizard
-
-Part 1: Core wizard
+# Vanilla TypeScript Wizard — Parts 1–2
 
 ## Run
 
@@ -62,3 +60,23 @@ wizard.element.addEventListener('wizard-complete', (event) => {
 
 `wizard-step-navigate` contains `{ from, to, direction }`.
 `wizard-complete` contains `{ values }`, keyed by step name.
+
+## Validation feedback
+
+Fields show an error only after blur. Native HTML constraints such as
+`required`, `pattern`, and `minlength` control validity. Use
+`data-error-message` to replace a browser message:
+
+```html
+<input name="password" required data-error-message="Use a stronger password.">
+```
+
+For cross-field rules, register a validator:
+
+```ts
+step.setFieldValidator(
+  'confirmPassword',
+  (value, values) => value === values.password,
+  'Passwords must match.',
+);
+```
