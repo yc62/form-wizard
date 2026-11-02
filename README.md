@@ -97,3 +97,26 @@ wizard.onNextStep('Account Type', (step) =>
 The indicator follows the projected path and updates when answers change. A
 `data-summary` step lists visited values, and the completed `valuesStore` is
 also displayed on that step after Submit.
+
+## What I learned by studying the code
+
+The wizard keeps the original section elements and toggles `hidden` instead of
+rebuilding them. That preserves browser-owned form state, including selected
+files, while navigation changes only which step is visible.
+
+Native constraint validation is used for required fields, patterns, lengths,
+types, and ranges. The library adds only the feedback layer and custom
+cross-field validators, so it does not duplicate browser validation rules.
+
+Nanostores separate state from derived data. Each step owns its values and
+validity, while the wizard computes its complete values object and projected
+branch path from those stores. This keeps changes observable without adding a
+UI framework.
+
+Branching has one documented precedence order, and the same resolver drives
+both the Next button and the live indicator. That prevents the progress bar
+from displaying a path that differs from the path navigation will take.
+
+The tests use jsdom to exercise real DOM events, native validity, custom
+events, file values, branching, and summary rendering. Testing these
+boundaries makes the framework behavior easier to explain and maintain.

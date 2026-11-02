@@ -234,3 +234,29 @@ describe('Part 1 core wizard', () => {
     expect(completed).toEqual({ First: { name: 'Ada' }, Last: { age: 36 } });
   });
 });
+
+it('uses page order when no resolver or data-next is provided', () => {
+  const wizard = makeWizard(`
+    <section data-name="One"></section>
+    <section data-name="Two"></section>`);
+
+  expect(wizard.pathStore.get().map((step) => step.name)).toEqual(['One', 'Two']);
+});
+
+it('dispatches a bubbling backward navigation event', () => {
+  const wizard = makeWizard(`
+    <section data-name="One"></section>
+    <section data-name="Two"></section>`);
+  const parent = document.createElement('div');
+  parent.append(wizard.element);
+  document.body.append(parent);
+  let detail: Record<string, string> | undefined;
+  parent.addEventListener('wizard-step-navigate', (event) => {
+    detail = (event as CustomEvent<Record<string, string>>).detail;
+  });
+
+  fireEvent.click(controls()[1]);
+  fireEvent.click(controls()[0]);
+
+  expect(detail).toEqual({ from: 'Two', to: 'One', direction: 'backward' });
+});

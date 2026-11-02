@@ -213,7 +213,7 @@ export class Wizard {
    */
   private nextStep(step: WizardStep): WizardStep | null {
     const resolver = this.resolvers.get(step.name);
-    const candidate = resolver ? resolver(step) : step.element.dataset.next ?? null;
+    const candidate = resolver?.(step) ?? step.element.dataset.next ?? null;
     if (candidate instanceof WizardStep) return candidate;
     if (typeof candidate === 'string') {
       return this.steps.find((item) => item.name === candidate || item.element.id === candidate) || null;
