@@ -1,7 +1,6 @@
 # Vanilla TypeScript Wizard
 
-Part 1 is a framework-free, linear wizard built with TypeScript, Vite, native
-HTML validation, and nanostores.
+Part 1: Core wizard
 
 ## Run
 
