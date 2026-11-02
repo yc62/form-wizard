@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wizard framework demo</title>
+  </head>
+  <body>
+    <main>
+      <div id="wizard" data-title="Account setup">
+        <section class="wizard-step" data-name="Account type">
+          <h2>Account type</h2>
+          <p>Choose the account that fits you.</p>
+          <label><input type="radio" name="accountType" value="individual" required /> Individual</label>
+          <label><input type="radio" name="accountType" value="business" /> Business</label>
+        </section>
+        <section class="wizard-step" data-name="Personal information" data-next="Account setup">
+          <h2>Personal information</h2>
+          <label>First name <input name="firstName" required minlength="2" /></label>
+        </section>
+        <section class="wizard-step" data-name="Business details" data-next="Account setup">
+          <h2>Business details</h2>
+          <label>Company name <input name="companyName" required minlength="2" /></label>
+        </section>
+        <section class="wizard-step" data-name="Account setup">
+          <h2>Account setup</h2>
+          <label>Email <input name="email" type="email" required /></label>
+          <label>Password <input name="password" type="password" required minlength="8"
+            pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]).{8,}"
+            data-error-message="Use at least 8 characters with an uppercase letter, lowercase letter, and number." /></label>
+          <p class="hint">Use at least 8 characters with an uppercase letter, lowercase letter, and number.</p>
+          <label>Confirm password <input name="confirmPassword" type="password" required /></label>
+        </section>
+        <section class="wizard-step" data-name="Preferences">
+          <h2>Preferences</h2>
+          <label><input name="newsletter" type="checkbox" /> Send me occasional updates</label>
+          <label>Resume <input name="resume" type="file" /></label>
+        </section>
+        <section class="wizard-step" data-name="Confirmation" data-summary>
+          <h2>Confirmation</h2>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

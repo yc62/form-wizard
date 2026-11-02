@@ -1,0 +1,23 @@
+{
+  "name": "vanilla-wizard",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "nanostores": "^0.11.3"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^21.1.7",
+    "@testing-library/dom": "^10.4.0",
+    "jsdom": "^25.0.1",
+    "typescript": "^5.6.3",
+    "vite": "^6.0.5",
+    "vitest": "^2.1.8"
+  }
+}
